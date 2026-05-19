@@ -1,0 +1,6 @@
+{
+  "name": "Social Network Clone",
+  "description": "A fully responsive social media platform with feed, friends, and messaging.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

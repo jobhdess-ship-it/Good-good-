@@ -1,0 +1,167 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() { return request.auth != null; }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+
+    function isVerified() { return isSignedIn(); }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['name', 'email']) &&
+             data.keys().size() >= 2 &&
+             data.keys().size() <= 4 &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+             data.email is string && data.email.size() > 0 && data.email.size() <= 100 &&
+             ( !('avatar' in data) || (data.avatar is string && data.avatar.size() <= 500) ) &&
+             ( !('online' in data) || data.online is bool );
+    }
+
+    match /users/{userId} {
+      allow read: if isVerified();
+      allow create: if isVerified() && isValidId(userId) && request.auth.uid == userId && isValidUser(incoming());
+      allow update: if isVerified() && request.auth.uid == userId && isValidUser(incoming()) && incoming().email == existing().email && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'avatar', 'online']);
+    }
+
+    function isValidFriendRequest(data) {
+      return data.keys().hasAll(['senderId', 'senderName', 'status', 'timestamp']) &&
+             data.keys().size() >= 4 &&
+             data.keys().size() <= 5 &&
+             data.senderId is string && data.senderId.size() > 0 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() > 0 && data.senderName.size() <= 100 &&
+             data.status is string && (data.status == 'pending' || data.status == 'accepted' || data.status == 'declined') &&
+             data.timestamp is number &&
+             ( !('senderAvatar' in data) || (data.senderAvatar is string && data.senderAvatar.size() <= 500) );
+    }
+
+    match /users/{userId}/friendRequests/{requestId} {
+      allow read: if isVerified() && request.auth.uid == userId;
+      allow create: if isVerified() && isValidId(userId) && isValidId(requestId) &&
+                    request.auth.uid == requestId &&
+                    isValidFriendRequest(incoming()) &&
+                    incoming().senderId == request.auth.uid &&
+                    incoming().status == 'pending' &&
+                    incoming().timestamp == request.time.toMillis();
+      allow update: if isVerified() && request.auth.uid == userId &&
+                    isValidFriendRequest(incoming()) &&
+                    incoming().senderId == existing().senderId &&
+                    incoming().timestamp == existing().timestamp &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isVerified() && (request.auth.uid == userId || request.auth.uid == requestId);
+    }
+
+    function isValidFriend(data) {
+      return data.keys().hasAll(['friendId', 'timestamp']) &&
+             data.keys().size() == 2 &&
+             data.friendId is string && data.friendId.size() > 0 && data.friendId.size() <= 128 &&
+             data.timestamp is number;
+    }
+
+    match /users/{userId}/friends/{friendId} {
+      allow read: if isVerified() && (request.auth.uid == userId || request.auth.uid == friendId);
+      allow create: if isVerified() && isValidId(userId) && isValidId(friendId) &&
+                    (request.auth.uid == userId || request.auth.uid == friendId) &&
+                    isValidFriend(incoming()) &&
+                    (incoming().friendId == friendId) &&
+                    incoming().timestamp == request.time.toMillis();
+      allow delete: if isVerified() && (request.auth.uid == userId || request.auth.uid == friendId);
+    }
+
+    function isValidPost(data) {
+      return data.keys().hasAll(['authorId', 'authorName', 'content', 'timestamp', 'likes', 'comments']) &&
+             data.keys().size() >= 6 &&
+             data.keys().size() <= 8 &&
+             data.authorId is string && data.authorId.size() > 0 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() > 0 && data.authorName.size() <= 100 &&
+             data.content is string && data.content.size() >= 0 && data.content.size() <= 5000 &&
+             data.timestamp is number &&
+             data.likes is number && data.likes >= 0 &&
+             data.comments is number && data.comments >= 0 &&
+             ( !('authorAvatar' in data) || (data.authorAvatar is string && data.authorAvatar.size() <= 500) ) &&
+             ( !('image' in data) || (data.image is string && data.image.size() <= 500) );
+    }
+
+    match /posts/{postId} {
+      allow read: if isVerified();
+      allow create: if isVerified() && isValidId(postId) && 
+                    isValidPost(incoming()) && 
+                    incoming().authorId == request.auth.uid &&
+                    incoming().timestamp == request.time.toMillis() &&
+                    incoming().likes == 0 &&
+                    incoming().comments == 0;
+      allow update: if isVerified() && isValidPost(incoming()) &&
+                    incoming().authorId == existing().authorId &&
+                    incoming().timestamp == existing().timestamp &&
+                    (
+                      (request.auth.uid == existing().authorId && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'image'])) ||
+                      (incoming().diff(existing()).affectedKeys().hasOnly(['likes'])) ||
+                      (incoming().diff(existing()).affectedKeys().hasOnly(['comments']))
+                    );
+      allow delete: if isVerified() && request.auth.uid == existing().authorId;
+    }
+
+    function isValidLike(data) {
+      return data.keys().hasAll(['userId', 'timestamp']) &&
+             data.keys().size() == 2 &&
+             data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+             data.timestamp is number;
+    }
+
+    match /posts/{postId}/likes/{userId} {
+      allow read: if isVerified();
+      allow create: if isVerified() && isValidId(postId) && isValidId(userId) &&
+                    request.auth.uid == userId &&
+                    isValidLike(incoming()) &&
+                    incoming().userId == request.auth.uid &&
+                    incoming().timestamp == request.time.toMillis();
+      allow delete: if isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidChat(data) {
+      return data.keys().hasAll(['participants', 'timestamp']) &&
+             data.keys().size() >= 2 &&
+             data.keys().size() <= 3 &&
+             data.participants is list && data.participants.size() == 2 &&
+             data.participants[0] is string && data.participants[0].size() <= 128 &&
+             data.participants[1] is string && data.participants[1].size() <= 128 &&
+             data.timestamp is number &&
+             ( !('lastMessage' in data) || (data.lastMessage is string && data.lastMessage.size() <= 1000) );
+    }
+
+    match /chats/{chatId} {
+      allow read: if isVerified() && request.auth.uid in resource.data.participants;
+      allow create: if isVerified() && isValidId(chatId) &&
+                    isValidChat(incoming()) &&
+                    request.auth.uid in incoming().participants &&
+                    incoming().timestamp == request.time.toMillis();
+      allow update: if isVerified() && 
+                    request.auth.uid in existing().participants &&
+                    isValidChat(incoming()) &&
+                    incoming().participants == existing().participants &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'timestamp']) &&
+                    incoming().timestamp == request.time.toMillis();
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['senderId', 'text', 'timestamp']) &&
+             data.keys().size() == 3 &&
+             data.senderId is string && data.senderId.size() > 0 && data.senderId.size() <= 128 &&
+             data.text is string && data.text.size() > 0 && data.text.size() <= 5000 &&
+             data.timestamp is number;
+    }
+
+    match /chats/{chatId}/messages/{messageId} {
+      allow read: if isVerified() && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+      allow create: if isVerified() && isValidId(chatId) && isValidId(messageId) &&
+                    request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants &&
+                    isValidMessage(incoming()) &&
+                    incoming().senderId == request.auth.uid &&
+                    incoming().timestamp == request.time.toMillis();
+    }
+  }
+}

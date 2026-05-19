@@ -1,0 +1,117 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile information",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "avatar": { "type": "string" },
+        "online": { "type": "boolean" },
+        "email": { "type": "string" }
+      },
+      "required": ["name", "email"]
+    },
+    "Post": {
+      "title": "Post",
+      "description": "A social network post",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorAvatar": { "type": "string" },
+        "content": { "type": "string" },
+        "image": { "type": "string" },
+        "timestamp": { "type": "number" },
+        "likes": { "type": "number" },
+        "comments": { "type": "number" }
+      },
+      "required": ["authorId", "authorName", "content", "timestamp", "likes", "comments"]
+    },
+    "Like": {
+      "title": "Like",
+      "description": "A user's like on a post",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "timestamp": { "type": "number" }
+      },
+      "required": ["userId", "timestamp"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "A friend request",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderAvatar": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "timestamp": { "type": "number" }
+      },
+      "required": ["senderId", "senderName", "status", "timestamp"]
+    },
+    "Friend": {
+      "title": "Friend",
+      "description": "A friend",
+      "type": "object",
+      "properties": {
+        "friendId": { "type": "string" },
+        "timestamp": { "type": "number" }
+      },
+      "required": ["friendId", "timestamp"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "A chat session between users",
+      "type": "object",
+      "properties": {
+        "participants": { "type": "array" },
+        "lastMessage": { "type": "string" },
+        "timestamp": { "type": "number" }
+      },
+      "required": ["participants", "timestamp"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A message in a chat",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "text": { "type": "string" },
+        "timestamp": { "type": "number" }
+      },
+      "required": ["senderId", "text", "timestamp"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "User profile"
+    },
+    "users/{userId}/friendRequests/{requestId}": {
+      "schema": "FriendRequest",
+      "description": "Friend requests"
+    },
+    "users/{userId}/friends/{friendId}": {
+      "schema": "Friend",
+      "description": "User friends"
+    },
+    "posts/{postId}": {
+      "schema": "Post",
+      "description": "User posts"
+    },
+    "posts/{postId}/likes/{userId}": {
+      "schema": "Like",
+      "description": "Likes on a post"
+    },
+    "chats/{chatId}": {
+      "schema": "Chat",
+      "description": "Chat sessions"
+    },
+    "chats/{chatId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Messages inside a chat session"
+    }
+  }
+}
